@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -8,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ale.config import Settings, get_settings
+from ale.content.llm import Claude, LanguageModel
 from ale.db.models import User
 from ale.db.session import get_session
 
@@ -26,7 +28,9 @@ def get_timezone(x_timezone: Annotated[str, Header()] = "UTC") -> ZoneInfo:
         return ZoneInfo("UTC")
 
 
-SessionDep = Annotated[Session, Depends(get_session)]
+# "function": commit before the response is sent. The default commits afterwards, when it
+# is too late to tell the client that saving failed.
+SessionDep = Annotated[Session, Depends(get_session, scope="function")]
 
 
 def get_user_id(session: SessionDep) -> int:
@@ -39,7 +43,17 @@ def get_user_id(session: SessionDep) -> int:
     return user_id
 
 
+@lru_cache
+def _claude(model: str) -> LanguageModel:
+    return Claude(model)
+
+
+def get_language_model(settings: Annotated[Settings, Depends(get_settings)]) -> LanguageModel:
+    return _claude(settings.generation_model)
+
+
 Now = Annotated[datetime, Depends(get_now)]
 Timezone = Annotated[ZoneInfo, Depends(get_timezone)]
 UserId = Annotated[int, Depends(get_user_id)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+LanguageModelDep = Annotated[LanguageModel, Depends(get_language_model)]

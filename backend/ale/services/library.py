@@ -22,6 +22,8 @@ class ImportResult:
     deck: Deck
     imported: int
     duplicates: int
+    item_ids: list[int]
+    """The item of every parsed entry, in order; duplicates point to the existing item."""
 
 
 @dataclass(frozen=True)
@@ -46,10 +48,13 @@ def import_items(
 ) -> ImportResult:
     """Add items to a deck, creating it if needed. Existing items are left untouched."""
     deck = lock_deck(session, user_id, deck_name, domain)
-    seen = set(session.scalars(select(Item.content_hash).where(Item.deck_id == deck.id)))
+    ids = dict(
+        session.execute(select(Item.content_hash, Item.id).where(Item.deck_id == deck.id)).all()
+    )
+    digests = [_content_hash(item) for item in parsed]
+    seen = set(ids)
     new: list[Item] = []
-    for item in parsed:
-        digest = _content_hash(item)
+    for item, digest in zip(parsed, digests, strict=True):
         if digest not in seen:
             seen.add(digest)
             new.append(
@@ -59,11 +64,19 @@ def import_items(
                     prompt=item.prompt,
                     answer=item.answer,
                     content_hash=digest,
+                    choices=list(item.choices) or None,
+                    accepted_answers=list(item.accepted_answers),
+                    explanation=item.explanation,
+                    document_id=item.document_id,
+                    source_page=item.source_page,
+                    source_quote=item.source_quote,
                 )
             )
 
     if experiment_enabled:
-        schedulers = _balanced_arms(len(new), rng or random.SystemRandom())
+        schedulers = _balanced_arms(
+            len(new), _unpaired_arm(session, deck.id), rng or random.SystemRandom()
+        )
         propensity = 1 / len(EXPERIMENT_ARMS)
     else:
         schedulers = [DEFAULT_SCHEDULER] * len(new)
@@ -73,7 +86,13 @@ def import_items(
 
     session.add_all(new)
     session.flush()
-    return ImportResult(deck=deck, imported=len(new), duplicates=len(parsed) - len(new))
+    ids |= {item.content_hash: item.id for item in new}
+    return ImportResult(
+        deck=deck,
+        imported=len(new),
+        duplicates=len(parsed) - len(new),
+        item_ids=[ids[digest] for digest in digests],
+    )
 
 
 def lock_deck(session: Session, user_id: int, name: str, domain: Domain) -> Deck:
@@ -110,13 +129,25 @@ def list_decks(session: Session, user_id: int, now: datetime) -> list[DeckSummar
     return [DeckSummary(*row) for row in rows]
 
 
-def _balanced_arms(count: int, rng: random.Random) -> list[str]:
+def _unpaired_arm(session: Session, deck_id: int) -> str | None:
+    """The scheduler of the deck's last experiment item, if it still lacks its partner."""
+    arms = session.scalars(
+        select(ExperimentAssignment.scheduler)
+        .join(Item, Item.id == ExperimentAssignment.item_id)
+        .where(Item.deck_id == deck_id, ExperimentAssignment.propensity < 1)
+        .order_by(Item.id)
+    ).all()
+    return arms[-1] if len(arms) % len(EXPERIMENT_ARMS) else None
+
+
+def _balanced_arms(count: int, unpaired: str | None, rng: random.Random) -> list[str]:
     """Shuffle within small blocks, so arms stay balanced along the file.
 
     Neighbouring items tend to share a topic and are learned on the same day; a
-    plain coin flip could give one scheduler most of a hard chapter.
+    plain coin flip could give one scheduler most of a hard chapter. A block left open
+    by an earlier import is completed first, so adding items one by one stays balanced.
     """
-    arms: list[str] = []
+    arms = [arm for arm in EXPERIMENT_ARMS if unpaired and arm != unpaired]
     while len(arms) < count:
         block = list(EXPERIMENT_ARMS)
         rng.shuffle(block)

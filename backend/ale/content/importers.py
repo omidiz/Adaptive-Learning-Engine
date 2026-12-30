@@ -51,6 +51,12 @@ class ParsedItem:
     prompt: str
     answer: str
     question_type: QuestionType = QuestionType.RECALL
+    choices: tuple[str, ...] = ()
+    accepted_answers: tuple[str, ...] = ()
+    explanation: str | None = None
+    document_id: int | None = None
+    source_page: int | None = None
+    source_quote: str | None = None
 
 
 @dataclass(frozen=True)

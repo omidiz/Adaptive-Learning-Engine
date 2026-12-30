@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
@@ -9,10 +11,12 @@ from sqlalchemy import select
 from ale.config import get_settings
 from ale.content import importers
 from ale.content.documents import UnreadableDocument
+from ale.content.generate import UnreadableReply
 from ale.db.models import Domain
-from ale.services import documents, library, progress, reviews
+from ale.services import documents, drafts, generation, library, progress, reviews
 
 from .deps import Now, SessionDep, SettingsDep, Timezone, UserId
+from .generation import router as generation_router
 from .schemas import (
     CheckIn,
     CheckOut,
@@ -34,7 +38,15 @@ DeckName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200), Form()
 ]
 
-app = FastAPI(title="Adaptive Learning Engine")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    generation.fail_interrupted_jobs()
+    yield
+
+
+app = FastAPI(title="Adaptive Learning Engine", lifespan=lifespan)
+app.include_router(generation_router)
 
 
 # Raised by services; the transaction is rolled back before the response is sent.
@@ -43,6 +55,14 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     reviews.NotDue: (409, "not_due"),
     reviews.EventConflict: (409, "event_conflict"),
     documents.DocumentNotFound: (404, "document_not_found"),
+    generation.JobNotFound: (404, "job_not_found"),
+    generation.JobNotWaiting: (409, "job_not_waiting"),
+    generation.JobRunning: (409, "job_running"),
+    generation.BadRange: (422, "bad_range"),
+    UnreadableReply: (422, "unreadable_reply"),
+    drafts.DraftNotFound: (404, "draft_not_found"),
+    drafts.DraftDecided: (409, "draft_decided"),
+    drafts.DraftHasProblem: (409, "draft_has_problem"),
 }
 
 

@@ -151,6 +151,119 @@ class MemoryState(Base):
     last_reviewed_at: Mapped[datetime]
 
 
+class Concept(Base):
+    __tablename__ = "concepts"
+    __table_args__ = (UniqueConstraint("deck_id", "name_key"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    deck_id: Mapped[int] = mapped_column(ForeignKey("decks.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    name_key: Mapped[str] = mapped_column(String(400))  # the name, normalised for comparison
+    description: Mapped[str] = mapped_column(Text)
+
+
+class ConceptEdge(Base):
+    """`prerequisite` should be understood before `concept`. The graph has no cycles."""
+
+    __tablename__ = "concept_edges"
+
+    prerequisite_id: Mapped[int] = mapped_column(
+        ForeignKey("concepts.id", ondelete="CASCADE"), primary_key=True
+    )
+    concept_id: Mapped[int] = mapped_column(
+        ForeignKey("concepts.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class ItemConcept(Base):
+    __tablename__ = "item_concepts"
+
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), primary_key=True
+    )
+    concept_id: Mapped[int] = mapped_column(
+        ForeignKey("concepts.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
+class JobMode(StrEnum):
+    MANUAL = "manual"  # the user carries the request to a chat and the reply back
+    API = "api"
+
+
+class JobStatus(StrEnum):
+    WAITING = "waiting"  # for a pasted reply
+    RUNNING = "running"
+    DONE = "done"
+    FAILED = "failed"
+
+
+class GenerationJob(Base):
+    """One request for questions about one range of pages."""
+
+    __tablename__ = "generation_jobs"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    first_page: Mapped[int]
+    last_page: Mapped[int]
+    question_count: Mapped[int]
+    mode: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))
+    error: Mapped[str | None] = mapped_column(String(64))
+    pack_version: Mapped[str] = mapped_column(String(64))
+    # Frozen when the job is created, so that a reply always belongs to a known request.
+    existing_concepts: Mapped[list[str]]
+    model: Mapped[str | None] = mapped_column(String(100))
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    cost_usd: Mapped[float | None]
+    malformed: Mapped[int] = mapped_column(server_default="0", default=0)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    finished_at: Mapped[datetime | None]
+
+    document: Mapped[Document] = relationship()
+
+
+class DraftStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class ItemDraft(Base):
+    """A generated question. It becomes an item only when a person approves it."""
+
+    __tablename__ = "item_drafts"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    job_id: Mapped[int] = mapped_column(
+        ForeignKey("generation_jobs.id", ondelete="CASCADE"), index=True
+    )
+    concept_id: Mapped[int | None] = mapped_column(ForeignKey("concepts.id", ondelete="SET NULL"))
+    question_type: Mapped[str] = mapped_column(String(32))
+    prompt: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    choices: Mapped[list[str]]
+    accepted_answers: Mapped[list[str]]
+    explanation: Mapped[str] = mapped_column(Text)
+    source_page: Mapped[int]
+    source_quote: Mapped[str] = mapped_column(Text)
+
+    verification: Mapped[str] = mapped_column(String(16))
+    problem: Mapped[str | None] = mapped_column(String(32))  # why it cannot work as it is
+
+    status: Mapped[str] = mapped_column(String(16))
+    rejection_reason: Mapped[str | None] = mapped_column(String(32))
+    edited: Mapped[bool] = mapped_column(server_default="false", default=False)
+    # Set when a person decided about this one question. Approving many at once and
+    # automatic rejections leave it empty: they say nothing about quality.
+    judged_at: Mapped[datetime | None]
+    item_id: Mapped[int | None] = mapped_column(ForeignKey("items.id", ondelete="SET NULL"))
+
+
 class RetentionProbe(Base):
     """One recall test per experiment item, about 30 days after it was first studied.
 

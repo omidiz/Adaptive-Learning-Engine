@@ -4,10 +4,14 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from ale.db.models import JobMode
 from ale.engine.memory import Grade
+from ale.services.drafts import RejectionReason
 from ale.services.reviews import Reason
 
+# PostgreSQL text cannot hold NUL.
 TypedAnswer = Annotated[str, StringConstraints(max_length=5_000, pattern=r"^[^\x00]*$")]
+DraftText = TypedAnswer
 
 
 class Out(BaseModel):
@@ -122,3 +126,106 @@ class ProgressOut(Out):
     calibration: CalibrationOut
     experiment_items: dict[str, int]
     probes_answered: int
+
+
+class GenerationOptionsOut(BaseModel):
+    api_available: bool
+    model: str
+    max_pages: int
+    max_questions: int
+
+
+class EstimateIn(BaseModel):
+    first_page: int
+    last_page: int
+    question_count: int
+
+
+class EstimateOut(Out):
+    input_tokens: int
+    low_usd: float | None
+    high_usd: float | None
+
+
+class JobIn(EstimateIn):
+    mode: JobMode
+
+
+class JobOut(Out):
+    id: int
+    document_id: int
+    first_page: int
+    last_page: int
+    question_count: int
+    mode: str
+    status: str
+    error: str | None
+    model: str | None
+    cost_usd: float | None
+    malformed: int
+    created_at: datetime
+
+
+class DraftOut(Out):
+    id: int
+    concept: str | None = None
+    question_type: str
+    prompt: str
+    answer: str
+    choices: list[str]
+    accepted_answers: list[str]
+    explanation: str
+    source_page: int
+    source_quote: str
+    verification: str
+    problem: str | None
+    status: str
+    rejection_reason: str | None
+    edited: bool
+
+
+class EdgeOut(Out):
+    prerequisite_id: int
+    prerequisite: str
+    concept_id: int
+    concept: str
+
+
+class JobDetailOut(BaseModel):
+    job: JobOut
+    filename: str
+    deck_id: int
+    deck_name: str
+    drafts: list[DraftOut]
+    edges: list[EdgeOut]
+
+
+class PastedReplyIn(BaseModel):
+    text: str = Field(max_length=2_000_000)
+
+
+class ApprovedOut(BaseModel):
+    approved: int
+
+
+class DraftIn(BaseModel):
+    prompt: DraftText
+    answer: DraftText
+    choices: list[DraftText] = Field(max_length=6)
+    accepted_answers: list[DraftText] = Field(max_length=20)
+    explanation: DraftText
+
+
+class RejectIn(BaseModel):
+    reason: RejectionReason
+
+
+class QualityOut(Out):
+    domain: str
+    judged: int
+    good: int
+    edited: int
+    rejected: int
+    low: float | None
+    high: float | None
+    experimental: bool
