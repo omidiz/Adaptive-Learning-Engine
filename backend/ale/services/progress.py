@@ -8,7 +8,14 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Date, case, cast, func, select
 from sqlalchemy.orm import Session
 
-from ale.db.models import Deck, ExperimentAssignment, Item, MemoryState, ReviewEvent
+from ale.db.models import (
+    Deck,
+    ExperimentAssignment,
+    Item,
+    MemoryState,
+    RetentionProbe,
+    ReviewEvent,
+)
 
 from .reviews import start_of_day
 
@@ -46,6 +53,7 @@ class Progress:
     forecast: list[DayCount]
     calibration: Calibration
     experiment_items: dict[str, int]
+    probes_answered: int
 
 
 def get_progress(session: Session, user_id: int, now: datetime, tz: ZoneInfo) -> Progress:
@@ -117,6 +125,14 @@ def get_progress(session: Session, user_id: int, now: datetime, tz: ZoneInfo) ->
         forecast=forecast,
         calibration=_calibration(session, user_id),
         experiment_items=experiment_items,
+        probes_answered=session.scalar(
+            select(func.count())
+            .select_from(RetentionProbe)
+            .join(Item, Item.id == RetentionProbe.item_id)
+            .join(Deck, Deck.id == Item.deck_id)
+            .where(Deck.user_id == user_id)
+        )
+        or 0,
     )
 
 

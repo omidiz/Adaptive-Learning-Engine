@@ -116,6 +116,29 @@ class MemoryState(Base):
     last_reviewed_at: Mapped[datetime]
 
 
+class RetentionProbe(Base):
+    """One recall test per experiment item, about 30 days after it was first studied.
+
+    This is the experiment's outcome. It is kept out of `review_events` because the
+    schedulers must not learn from it: that would make the test part of the treatment.
+    """
+
+    __tablename__ = "retention_probes"
+    __table_args__ = (CheckConstraint("grade BETWEEN 1 AND 4", name="grade_range"),)
+
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), primary_key=True
+    )
+    client_event_id: Mapped[uuid.UUID]
+    shown_at: Mapped[datetime]
+    answered_at: Mapped[datetime]
+    duration_ms: Mapped[int]
+    grade: Mapped[int]
+    is_correct: Mapped[bool]
+    first_reviewed_at: Mapped[datetime]
+    last_reviewed_at: Mapped[datetime]
+
+
 class ReviewEvent(Base):
     __tablename__ = "review_events"
     __table_args__ = (

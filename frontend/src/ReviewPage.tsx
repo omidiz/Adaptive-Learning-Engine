@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type Grade, type Item, type Queue } from "./api";
+import { api, ApiError, type Answer, type Grade, type Item, type Queue } from "./api";
 import { MemoryRail } from "./MemoryRail";
 import { duration, errorText, number } from "./text";
 
@@ -9,6 +9,7 @@ const GRADES: [Grade, string, string][] = [
   [3, "خوب", "good"],
   [4, "آسان", "easy"],
 ];
+const REASONS = { probe: "آزمون یادآوری ۳۰روزه", due: "موعد مرور", new: "کارت تازه" };
 const MAX_DURATION_MS = 10 * 60_000;
 
 export function ReviewPage({ deckId }: { deckId: number | null }) {
@@ -46,11 +47,11 @@ export function ReviewPage({ deckId }: { deckId: number | null }) {
   const remaining = queue.due + queue.new_left_today;
   return (
     <div className="review">
-      {queue.item ? (
+      {queue.item && queue.reason ? (
         <Card
           key={turn}
           item={queue.item}
-          reason={queue.reason === "new" ? "کارت تازه" : "موعد مرور"}
+          reason={queue.reason}
           remaining={remaining}
           onDone={(delay) => {
             if (delay !== null) setLastDelay(delay);
@@ -68,7 +69,7 @@ export function ReviewPage({ deckId }: { deckId: number | null }) {
 
 interface CardProps {
   item: Item;
-  reason: string;
+  reason: keyof typeof REASONS;
   remaining: number;
   onDone: (delayMs: number | null) => Promise<void>;
 }
@@ -79,15 +80,21 @@ function Card({ item, reason, remaining, onDone }: CardProps) {
   const [error, setError] = useState<unknown>(null);
   const readStudyTime = useStudyTime();
   // Kept across retries: the server then knows it is the same answer.
-  const answer = useRef<Parameters<typeof api.review>[1] | null>(null);
+  const answer = useRef<Answer | null>(null);
 
   const send = useCallback(async () => {
     if (!answer.current) return;
     setSending(true);
     setError(null);
     try {
-      const result = await api.review(item.id, answer.current);
-      await onDone(Date.parse(result.next_due_at) - Date.parse(result.reviewed_at));
+      if (reason === "probe") {
+        // A test, not a review: the card keeps its schedule, so there is no new date.
+        await api.answerProbe(item.id, answer.current);
+        await onDone(null);
+      } else {
+        const result = await api.review(item.id, answer.current);
+        await onDone(Date.parse(result.next_due_at) - Date.parse(result.reviewed_at));
+      }
     } catch (e) {
       // Already answered in another tab: move on.
       if (e instanceof ApiError && e.code === "not_due") return onDone(null);
@@ -95,7 +102,7 @@ function Card({ item, reason, remaining, onDone }: CardProps) {
     } finally {
       setSending(false);
     }
-  }, [item.id, onDone]);
+  }, [item.id, reason, onDone]);
 
   const grade = useCallback(
     (value: Grade) => {
@@ -133,7 +140,7 @@ function Card({ item, reason, remaining, onDone }: CardProps) {
       <article className={`card domain-${item.domain}`}>
         <header>
           <span>{item.deck_name}</span>
-          <span>{reason}</span>
+          <span>{REASONS[reason]}</span>
         </header>
         <p className="prompt" dir="auto">
           {item.prompt}

@@ -21,11 +21,17 @@ export interface Item {
 
 export interface Queue {
   item: Item | null;
-  reason: "due" | "new" | null;
+  reason: "probe" | "due" | "new" | null;
   due: number;
   new_left_today: number;
   reviewed_today: number;
   next_due_at: string | null;
+}
+
+export interface Answer {
+  client_event_id: string;
+  grade: Grade;
+  duration_ms: number;
 }
 
 export interface ReviewResult {
@@ -62,6 +68,7 @@ export interface Progress {
     actual_high: number | null;
   };
   experiment_items: Record<string, number>;
+  probes_answered: number;
 }
 
 /** `code` is "network" when the server could not be reached. */
@@ -88,20 +95,24 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const detail = (await response.json().catch(() => null))?.detail;
     throw new ApiError(detail?.code ?? "unexpected", detail?.line, detail?.reason);
   }
-  return response.json();
+  return response.status === 204 ? (undefined as T) : response.json();
 }
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
 
 export const api = {
   decks: () => request<Deck[]>("/decks"),
   queue: (deckId: number | null) =>
     request<Queue>(`/review/next${deckId === null ? "" : `?deck_id=${deckId}`}`),
   progress: () => request<Progress>("/progress"),
-  review: (itemId: number, body: { client_event_id: string; grade: Grade; duration_ms: number }) =>
-    request<ReviewResult>(`/review/${itemId}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
+  review: (itemId: number, answer: Answer) =>
+    request<ReviewResult>(`/review/${itemId}`, json("POST", answer)),
+  answerProbe: (itemId: number, answer: Answer) =>
+    request<void>(`/review/${itemId}/probe`, json("POST", answer)),
   importFile: (file: File, deckName: string, domain: Domain) => {
     const form = new FormData();
     form.set("file", file);

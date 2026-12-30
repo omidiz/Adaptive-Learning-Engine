@@ -93,3 +93,4 @@ class ProgressOut(Out):
     forecast: list[DayCountOut]
     calibration: CalibrationOut
     experiment_items: dict[str, int]
+    probes_answered: int

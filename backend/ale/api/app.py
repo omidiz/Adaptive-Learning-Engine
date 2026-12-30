@@ -1,6 +1,7 @@
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import StringConstraints
 from sqlalchemy import select
@@ -29,6 +30,23 @@ DeckName = Annotated[
 ]
 
 app = FastAPI(title="Adaptive Learning Engine")
+
+
+# Raised by services; the transaction is rolled back before the response is sent.
+ERRORS: dict[type[Exception], tuple[int, str]] = {
+    reviews.ItemNotFound: (404, "item_not_found"),
+    reviews.NotDue: (409, "not_due"),
+    reviews.EventConflict: (409, "event_conflict"),
+}
+
+
+def _handle_service_error(_: Request, error: Exception) -> JSONResponse:
+    status, code = ERRORS[type(error)]
+    return JSONResponse({"detail": {"code": code}}, status)
+
+
+for error_type in ERRORS:
+    app.add_exception_handler(error_type, _handle_service_error)
 
 
 @app.get("/api/health")
@@ -124,17 +142,19 @@ def next_item(
 def review_item(
     item_id: int, body: ReviewIn, session: SessionDep, user_id: UserId, now: Now
 ) -> ReviewOut:
-    try:
-        event = reviews.record_review(
-            session, user_id, item_id, body.client_event_id, body.grade, body.duration_ms, now
-        )
-    except reviews.ItemNotFound:
-        raise HTTPException(404, {"code": "item_not_found"}) from None
-    except reviews.NotDue:
-        raise HTTPException(409, {"code": "not_due"}) from None
-    except reviews.EventConflict:
-        raise HTTPException(409, {"code": "event_conflict"}) from None
+    event = reviews.record_review(
+        session, user_id, item_id, body.client_event_id, body.grade, body.duration_ms, now
+    )
     return ReviewOut.model_validate(event)
+
+
+@app.post("/api/review/{item_id}/probe", status_code=204)
+def answer_probe(
+    item_id: int, body: ReviewIn, session: SessionDep, user_id: UserId, now: Now, tz: Timezone
+) -> None:
+    reviews.record_probe(
+        session, user_id, item_id, body.client_event_id, body.grade, body.duration_ms, now, tz
+    )
 
 
 @app.get("/api/progress")

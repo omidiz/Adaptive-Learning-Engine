@@ -13,28 +13,7 @@ from ale.db.models import ExperimentAssignment, MemoryState, ReviewEvent
 from ale.db.session import session_factory
 from ale.services import progress
 from ale.services.reviews import rebuild_memory_states
-
-
-def upload(client, rows, deck="Test", domain="language"):
-    if isinstance(rows, int):
-        rows = "\n".join(f"q{i},a{i}" for i in range(rows))
-    data = rows if isinstance(rows, bytes) else rows.encode()
-    return client.post(
-        "/api/import", files={"file": ("f.csv", data)}, data={"deck_name": deck, "domain": domain}
-    )
-
-
-def next_item(client, **params):
-    return client.get("/api/review/next", params=params).json()
-
-
-def answer(client, item_id, grade=3, event_id=None):
-    body = {
-        "client_event_id": str(event_id or uuid.uuid4()),
-        "grade": grade,
-        "duration_ms": 4000,
-    }
-    return client.post(f"/api/review/{item_id}", json=body)
+from helpers import answer, next_item, upload
 
 
 def test_migrations_match_models(migrated, alembic_config):
