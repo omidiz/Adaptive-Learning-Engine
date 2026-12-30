@@ -10,3 +10,4 @@ test-results/
 .env
 # Learning content and datasets are private or licensed: never commit them.
 /data/
+/judgements.json

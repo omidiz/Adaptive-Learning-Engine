@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import case, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -112,18 +113,22 @@ def edit_draft(session: Session, user_id: int, draft_id: int, content: DraftCont
     if draft.status == DraftStatus.APPROVED:
         raise DraftDecided
     question_type = QuestionType(draft.question_type)
+    is_choice = question_type is QuestionType.MULTIPLE_CHOICE
     prompt = content.prompt.strip()
     if question_type is QuestionType.CLOZE:
         prompt = normalise_blank(prompt)
     new = {
         "prompt": prompt,
         "answer": content.answer.strip(),
-        "choices": content.choices if question_type is QuestionType.MULTIPLE_CHOICE else [],
+        "choices": [c.strip() for c in content.choices] if is_choice else [],
         "accepted_answers": [a.strip() for a in content.accepted_answers if a.strip()],
         "explanation": content.explanation.strip(),
     }
     # Saving without a change must not count against the quality of the question.
-    if any(getattr(draft, name) != value for name, value in new.items()):
+    old = {name: getattr(draft, name) for name in new}
+    if new != old:
+        if not draft.edited:
+            draft.original = old
         draft.edited = True
         for name, value in new.items():
             setattr(draft, name, value)
@@ -251,6 +256,44 @@ def get_quality(session: Session, user_id: int) -> list[Quality]:
             )
         )
     return result
+
+
+def list_judgements(session: Session, user_id: int) -> list[dict[str, Any]]:
+    """Every generated question with its outcome, oldest first."""
+    rows = session.execute(
+        select(ItemDraft, GenerationJob, Deck.domain, Concept.name)
+        .join(GenerationJob, GenerationJob.id == ItemDraft.job_id)
+        .join(Document, Document.id == GenerationJob.document_id)
+        .join(Deck, Deck.id == Document.deck_id)
+        .outerjoin(Concept, Concept.id == ItemDraft.concept_id)
+        .where(Deck.user_id == user_id)
+        .order_by(ItemDraft.id)
+    )
+    return [
+        {
+            "domain": domain,
+            "pack_version": job.pack_version,
+            "model": job.model,
+            "job": job.id,
+            "concept": concept,
+            "type": draft.question_type,
+            "prompt": draft.prompt,
+            "answer": draft.answer,
+            "choices": draft.choices,
+            "accepted_answers": draft.accepted_answers,
+            "explanation": draft.explanation,
+            "original": draft.original,
+            "page": draft.source_page,
+            "quote": draft.source_quote,
+            "verification": draft.verification,
+            "problem": draft.problem,
+            "status": draft.status,
+            # False for questions approved together or rejected by the program.
+            "judged_individually": draft.judged_at is not None,
+            "rejection_reason": draft.rejection_reason,
+        }
+        for draft, job, domain, concept in rows
+    ]
 
 
 def _lock_draft(session: Session, user_id: int, draft_id: int) -> ItemDraft:

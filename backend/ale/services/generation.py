@@ -287,9 +287,10 @@ def _store_reply(session: Session, job: GenerationJob, reply: ParsedReply) -> No
     for question, check in zip(reply.questions, checks, strict=True):
         is_cloze = question.type is QuestionType.CLOZE
         prompt = normalise_blank(question.prompt) if is_cloze else question.prompt
+        prompt, answer = prompt.strip(), question.answer.strip()
         is_choice = question.type is QuestionType.MULTIPLE_CHOICE
-        choices = question.choices if is_choice else []
-        problem = find_problem(question.type, allowed, prompt, question.answer, choices)
+        choices = [choice.strip() for choice in question.choices] if is_choice else []
+        problem = find_problem(question.type, allowed, prompt, answer, choices)
         rejected = problem is not None or check.verification is Verification.NOT_FOUND
         session.add(
             ItemDraft(
@@ -297,10 +298,10 @@ def _store_reply(session: Session, job: GenerationJob, reply: ParsedReply) -> No
                 concept_id=concepts.get(_concept_key(question.concept)),
                 question_type=question.type,
                 prompt=prompt,
-                answer=question.answer,
+                answer=answer,
                 choices=choices,
-                accepted_answers=[a for a in question.accepted_answers if a.strip()],
-                explanation=question.explanation,
+                accepted_answers=[a.strip() for a in question.accepted_answers if a.strip()],
+                explanation=question.explanation.strip(),
                 source_page=check.page,
                 source_quote=question.quote,
                 verification=check.verification,

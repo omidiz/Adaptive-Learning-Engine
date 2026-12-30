@@ -258,6 +258,8 @@ class ItemDraft(Base):
     status: Mapped[str] = mapped_column(String(16))
     rejection_reason: Mapped[str | None] = mapped_column(String(32))
     edited: Mapped[bool] = mapped_column(server_default="false", default=False)
+    # The fields as the model wrote them, kept when they are first edited.
+    original: Mapped[dict[str, Any] | None]
     # Set when a person decided about this one question. Approving many at once and
     # automatic rejections leave it empty: they say nothing about quality.
     judged_at: Mapped[datetime | None]

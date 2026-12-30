@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import event, select, text
 from sqlalchemy.orm import Session
 
+from ale import judgements
 from ale.api.app import app
 from ale.api.deps import get_language_model
 from ale.content.generate import UnreadableReply, parse_reply
@@ -224,6 +225,58 @@ def test_editing(client):
     assert client.post(f"{url}/approve").status_code == 200
     assert client.put(url, json=content).json()["detail"]["code"] == "draft_decided"
     assert client.post(f"{url}/reject", json={"reason": "wrong"}).status_code == 409
+
+
+def test_the_first_wording_survives_edits(client):
+    detail = finish(client, question(2, prompt=" Why? \n", answer="Sodium "))
+    [draft] = detail["drafts"]
+    url = f"/api/drafts/{draft['id']}"
+    fields = ("prompt", "answer", "choices", "accepted_answers", "explanation")
+    content = {k: draft[k] for k in fields}
+    assert client.put(url, json=content).json()["edited"] is False
+    client.put(url, json=content | {"prompt": "Why first?"})
+    client.put(url, json=content | {"prompt": "Why so?", "answer": "Na"})
+    with session_factory()() as session:
+        stored = session.get(ItemDraft, draft["id"])
+        assert (stored.prompt, stored.answer) == ("Why so?", "Na")
+        assert stored.original == content
+
+
+def test_judgements_report(client, capsys):
+    judgements.main()
+    assert json.loads(capsys.readouterr().out)["questions"] == []
+    detail = finish(
+        client,
+        question(1, prompt="بله؟"),
+        question(2, prompt="b"),
+        question(2, prompt="c"),
+        question(2, prompt="d", quote="an invented sentence"),
+        question(3, prompt="e"),
+    )
+    ids = [d["id"] for d in detail["drafts"]]
+    content = {"prompt": "B", "answer": "x", "choices": [], "accepted_answers": []}
+    client.post(f"/api/drafts/{ids[0]}/approve")
+    client.put(f"/api/drafts/{ids[1]}", json=content | {"explanation": ""})
+    client.post(f"/api/drafts/{ids[1]}/approve")
+    client.post(f"/api/drafts/{ids[2]}/reject", json={"reason": "unclear"})
+    client.post(f"/api/jobs/{detail['job']['id']}/approve-found")
+    judgements.main()
+    output = capsys.readouterr().out
+    assert output.isascii()
+    report = json.loads(output)
+    assert [
+        (q["prompt"], q["status"], q["judged_individually"], q["rejection_reason"])
+        for q in report["questions"]
+    ] == [
+        ("بله؟", "approved", True, None),
+        ("B", "approved", True, None),
+        ("c", "rejected", True, "unclear"),
+        ("d", "rejected", False, None),
+        ("e", "approved", False, None),
+    ]
+    assert report["questions"][1]["original"]["prompt"] == "b"
+    [science] = [q for q in report["quality"] if q["domain"] == "science"]
+    assert (science["judged"], science["good"]) == (3, 1)
 
 
 def test_unreadable_reply_can_be_pasted_again(client):
