@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { api } from "./api";
 import { number } from "./text";
 
 /** Where a question came from: the quote, and the page itself on demand. */
@@ -6,9 +7,8 @@ export function Source(props: {
   documentId: number;
   page: number;
   quote: string;
-  open?: boolean;
 }) {
-  const [open, setOpen] = useState(props.open ?? false);
+  const [open, setOpen] = useState(false);
   return (
     <details className="source" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>منبع: صفحه‌ی {number(props.page)}</summary>
@@ -24,10 +24,9 @@ export function PageView({ documentId, page }: { documentId: number; page: numbe
     let image: string | null = null;
     let current = true;
     setView(null);
-    fetch(`/api/documents/${documentId}/pages/${page}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        const blob = await response.blob();
+    api
+      .page(documentId, page)
+      .then(async (blob) => {
         if (!current) return;
         if (blob.type.startsWith("image/")) setView({ image: (image = URL.createObjectURL(blob)) });
         else setView({ text: await blob.text() });

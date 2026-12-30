@@ -6,11 +6,17 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import create_engine, make_url, text
 
 # Tests empty every table, so they only ever use a database of their own.
-os.environ["ALE_DATABASE_URL"] = os.environ.get(
-    "ALE_TEST_DATABASE_URL", "postgresql+psycopg://ale:ale@localhost:5432/ale_test"
+DATABASE_URL = make_url(
+    os.environ.get("ALE_TEST_DATABASE_URL", "postgresql+psycopg://ale:ale@localhost:5432/ale_test")
+)
+# With `pytest -n auto`, every worker gets a database of its own, created on first use.
+WORKER = os.environ.get("PYTEST_XDIST_WORKER")
+WORKER_URL = DATABASE_URL.set(database=f"{DATABASE_URL.database}_{WORKER}")
+os.environ["ALE_DATABASE_URL"] = (WORKER_URL if WORKER else DATABASE_URL).render_as_string(
+    hide_password=False
 )
 
 from ale.api.app import app
@@ -29,6 +35,11 @@ def alembic_config() -> Config:
 
 @pytest.fixture(scope="session")
 def migrated(alembic_config: Config) -> None:
+    if WORKER:
+        with create_engine(DATABASE_URL, isolation_level="AUTOCOMMIT").connect() as connection:
+            query = text("SELECT 1 FROM pg_database WHERE datname = :name")
+            if not connection.scalar(query, {"name": WORKER_URL.database}):
+                connection.execute(text(f'CREATE DATABASE "{WORKER_URL.database}"'))
     command.upgrade(alembic_config, "head")
 
 

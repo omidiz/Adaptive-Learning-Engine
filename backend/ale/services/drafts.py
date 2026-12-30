@@ -96,6 +96,17 @@ def list_drafts(session: Session, job: GenerationJob) -> list[tuple[ItemDraft, s
     ]
 
 
+def count_pending(session: Session, document_id: int) -> dict[int, int]:
+    """Drafts waiting for a decision, by job. Jobs without any are left out."""
+    rows = session.execute(
+        select(ItemDraft.job_id, func.count())
+        .join(GenerationJob, GenerationJob.id == ItemDraft.job_id)
+        .where(GenerationJob.document_id == document_id, ItemDraft.status == DraftStatus.PENDING)
+        .group_by(ItemDraft.job_id)
+    )
+    return dict(rows.all())
+
+
 def edit_draft(session: Session, user_id: int, draft_id: int, content: DraftContent) -> ItemDraft:
     draft = _lock_draft(session, user_id, draft_id)
     if draft.status == DraftStatus.APPROVED:

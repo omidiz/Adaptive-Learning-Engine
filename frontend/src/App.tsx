@@ -1,22 +1,33 @@
 import { useEffect, useState } from "react";
+import { DocumentPage } from "./DocumentPage";
+import { DocumentsPage } from "./DocumentsPage";
+import { JobPage } from "./JobPage";
 import { LibraryPage } from "./LibraryPage";
 import { ProgressPage } from "./ProgressPage";
 import { ReviewPage } from "./ReviewPage";
 
-const PAGES = { review: "مرور", library: "کارت‌ها", progress: "پیشرفت" } as const;
+const PAGES = {
+  review: "مرور",
+  library: "کارت‌ها",
+  documents: "فایل‌ها",
+  progress: "پیشرفت",
+} as const;
 type Page = keyof typeof PAGES;
 
-/** The address is `#page` or `#review/<deck id>`, so back and reload work. */
-function readHash(): { page: Page; deckId: number | null } {
-  const [page = "", deck] = location.hash.slice(1).split("/");
+/**
+ * The address says what is shown, so back and reload work: `#page`, `#review/<deck>`,
+ * `#documents/<document>` or `#documents/<document>/<job>`.
+ */
+function readHash(): { page: Page; ids: number[] } {
+  const [page = "", ...rest] = location.hash.slice(1).split("/");
   return {
     page: page in PAGES ? (page as Page) : "review",
-    deckId: deck && /^\d+$/.test(deck) ? Number(deck) : null,
+    ids: rest.filter((id) => /^\d+$/.test(id)).map(Number),
   };
 }
 
 export function App() {
-  const [{ page, deckId }, setRoute] = useState(readHash);
+  const [{ page, ids }, setRoute] = useState(readHash);
 
   useEffect(() => {
     const update = () => setRoute(readHash());
@@ -38,8 +49,16 @@ export function App() {
         ))}
       </nav>
       <main>
-        {page === "review" && <ReviewPage key={deckId} deckId={deckId} />}
+        {page === "review" && <ReviewPage key={ids[0]} deckId={ids[0] ?? null} />}
         {page === "library" && <LibraryPage />}
+        {page === "documents" &&
+          (ids[1] !== undefined ? (
+            <JobPage key={ids[1]} jobId={ids[1]} />
+          ) : ids[0] !== undefined ? (
+            <DocumentPage key={ids[0]} documentId={ids[0]} />
+          ) : (
+            <DocumentsPage />
+          ))}
         {page === "progress" && <ProgressPage />}
       </main>
     </>

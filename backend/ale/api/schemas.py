@@ -166,6 +166,10 @@ class JobOut(Out):
     created_at: datetime
 
 
+class ListedJobOut(JobOut):
+    pending: int = 0
+
+
 class DraftOut(Out):
     id: int
     concept: str | None = None
@@ -194,6 +198,7 @@ class EdgeOut(Out):
 class JobDetailOut(BaseModel):
     job: JobOut
     filename: str
+    kind: str
     deck_id: int
     deck_name: str
     drafts: list[DraftOut]

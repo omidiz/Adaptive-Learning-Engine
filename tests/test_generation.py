@@ -190,8 +190,11 @@ def test_approve_all_found_takes_only_checked_drafts(client):
         question(2, quote="an invented sentence"),
         question(2, type="cloze", prompt="no gap"),
     )
+    jobs = f"/api/documents/{detail['job']['document_id']}/jobs"
+    assert [job["pending"] for job in client.get(jobs).json()] == [2]
     url = f"/api/jobs/{detail['job']['id']}/approve-found"
     assert client.post(url).json() == {"approved": 2}
+    assert [job["pending"] for job in client.get(jobs).json()] == [0]
     assert client.post(url).json() == {"approved": 0}
     [deck] = client.get("/api/decks").json()
     assert deck["items"] == 2

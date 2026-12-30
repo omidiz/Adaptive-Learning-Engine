@@ -1,26 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
 import { api, type DayCount, type Progress } from "./api";
 import { LoadError } from "./LoadError";
 import { day, number, percent } from "./text";
+import { useLoad } from "./useLoad";
 
 export function ProgressPage() {
-  const [data, setData] = useState<Progress | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const load = useCallback(async () => {
-    try {
-      setData(await api.progress());
-      setError(null);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => void load(), [load]);
-
-  if (error) return <LoadError error={error} retry={load} />;
+  const { data, error, reload } = useLoad(api.progress);
+  if (error) return <LoadError error={error} retry={reload} />;
   if (!data) return null;
   const arms = Object.values(data.experiment_items);
   return (
-    <div className="progress">
+    <div className="stack">
       <CalibrationCard calibration={data.calibration} />
       <section className="card">
         <h2>مرورهای ۳۰ روز گذشته</h2>

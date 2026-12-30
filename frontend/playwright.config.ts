@@ -9,7 +9,7 @@ export default defineConfig({
   // The tests share one database, which is emptied when the server starts.
   workers: 1,
   forbidOnly: !!process.env.CI,
-  use: { baseURL: `http://localhost:${PORT}`, locale: "fa-IR", timezoneId: "Asia/Tehran" },
+  use: { baseURL: `http://localhost:${PORT}`, locale: "fa-IR", timezoneId: "Asia/Tehran", actionTimeout: 5_000 },
   projects: [{ name: "chromium", use: devices["Desktop Chrome"] }],
   webServer: {
     command: [

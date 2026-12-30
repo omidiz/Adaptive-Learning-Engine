@@ -20,6 +20,9 @@ services:
       ALE_DATABASE_URL: postgresql+psycopg://ale:ale@db:5432/ale
       ALE_NEW_ITEMS_PER_DAY: ${ALE_NEW_ITEMS_PER_DAY:-20}
       ALE_EXPERIMENT_ENABLED: ${ALE_EXPERIMENT_ENABLED:-true}
+      # Optional: writes questions automatically. Put the key in .env, which git ignores.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ALE_GENERATION_MODEL: ${ALE_GENERATION_MODEL:-claude-opus-5-6}
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       db: { condition: service_healthy }

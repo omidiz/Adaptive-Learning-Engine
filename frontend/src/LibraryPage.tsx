@@ -1,32 +1,43 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, type Deck, type Domain, type ImportResult } from "./api";
+import { useState } from "react";
+import { api, type ImportResult } from "./api";
 import { LoadError } from "./LoadError";
-import { DOMAINS, errorText, number, rowReason } from "./text";
+import { DOMAINS, number, rowReason } from "./text";
+import { UploadForm } from "./UploadForm";
+import { useLoad } from "./useLoad";
 
 const SHOWN_SKIPPED = 20;
 
 export function LibraryPage() {
-  const [decks, setDecks] = useState<Deck[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setDecks(await api.decks());
-      setError(null);
-    } catch (e) {
-      setError(e);
-    }
-  }, []);
-  useEffect(() => void load(), [load]);
+  const { data: decks, error, reload } = useLoad(api.decks);
+  const [result, setResult] = useState<ImportResult | null>(null);
 
   return (
-    <div className="library">
-      <ImportForm decks={decks ?? []} onImported={load} />
-      {error ? <LoadError error={error} retry={load} /> : null}
+    <div className="stack">
+      <section className="card">
+        <h1>وارد کردن کارت</h1>
+        <p>
+          فایل CSV با دو ستون سؤال و پاسخ، یا خروجی «<bdi>Notes in Plain Text</bdi>» از Anki. ورود
+          دوباره‌ی همان فایل کارت تکراری نمی‌سازد. برای ساختن سؤال از کتاب و جزوه به{" "}
+          <a href="#documents">فایل‌ها</a> بروید.
+        </p>
+        <UploadForm
+          decks={decks ?? []}
+          accept=".csv,.tsv,.txt"
+          submit="وارد کردن"
+          submitting="در حال وارد کردن…"
+          onSubmit={async (file, deckName, domain) => {
+            setResult(null);
+            setResult(await api.importFile(file, deckName, domain));
+            await reload();
+          }}
+        />
+        {result && <ImportSummary result={result} />}
+      </section>
+      {error ? <LoadError error={error} retry={reload} /> : null}
       {decks && decks.length > 0 && (
         <section>
           <h2>دسته‌ها</h2>
-          <ul className="decks">
+          <ul className="rows">
             {decks.map((deck) => (
               <li key={deck.id}>
                 <a href={`#review/${deck.id}`}>
@@ -45,92 +56,6 @@ export function LibraryPage() {
         </section>
       )}
     </div>
-  );
-}
-
-function ImportForm({ decks, onImported }: { decks: Deck[]; onImported: () => Promise<void> }) {
-  const [name, setName] = useState("");
-  const [domain, setDomain] = useState<Domain>("language");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [result, setResult] = useState<ImportResult | null>(null);
-  // The domain belongs to the deck, so an existing deck keeps its own.
-  const existing = decks.find((deck) => deck.name === name.trim());
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const file = new FormData(form).get("file");
-    if (!(file instanceof File)) return;
-    setBusy(true);
-    setError(null);
-    setResult(null);
-    try {
-      setResult(await api.importFile(file, name, existing?.domain ?? domain));
-      form.reset();
-      setName("");
-      await onImported();
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="card">
-      <h1>وارد کردن کارت</h1>
-      <p>
-        فایل CSV با دو ستون سؤال و پاسخ، یا خروجی «<bdi>Notes in Plain Text</bdi>» از Anki. ورود
-        دوباره‌ی همان فایل کارت تکراری نمی‌سازد.
-      </p>
-      <form onSubmit={submit}>
-        <label>
-          فایل
-          <input type="file" name="file" accept=".csv,.tsv,.txt" required />
-        </label>
-        <label>
-          نام دسته
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            list="deck-names"
-            maxLength={200}
-            pattern=".*\S.*"
-            dir="auto"
-            required
-          />
-          <datalist id="deck-names">
-            {decks.map((deck) => (
-              <option key={deck.id} value={deck.name} />
-            ))}
-          </datalist>
-        </label>
-        <label>
-          حوزه
-          <select
-            value={existing?.domain ?? domain}
-            disabled={existing !== undefined}
-            onChange={(e) => setDomain(e.target.value as Domain)}
-          >
-            {Object.entries(DOMAINS).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="primary" disabled={busy}>
-          {busy ? "در حال وارد کردن…" : "وارد کردن"}
-        </button>
-      </form>
-      {error ? (
-        <p className="error" role="alert">
-          {errorText(error)}
-        </p>
-      ) : null}
-      {result && <ImportSummary result={result} />}
-    </section>
   );
 }
 

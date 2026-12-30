@@ -19,6 +19,7 @@ from .schemas import (
     JobDetailOut,
     JobIn,
     JobOut,
+    ListedJobOut,
     PastedReplyIn,
     QualityOut,
     RejectIn,
@@ -66,8 +67,13 @@ def estimate(
 
 
 @router.get("/documents/{document_id}/jobs")
-def list_jobs(document_id: int, session: SessionDep, user_id: UserId) -> list[JobOut]:
-    return [JobOut.model_validate(j) for j in generation.list_jobs(session, user_id, document_id)]
+def list_jobs(document_id: int, session: SessionDep, user_id: UserId) -> list[ListedJobOut]:
+    jobs = generation.list_jobs(session, user_id, document_id)
+    pending = drafts.count_pending(session, document_id)
+    return [
+        ListedJobOut.model_validate(job).model_copy(update={"pending": pending.get(job.id, 0)})
+        for job in jobs
+    ]
 
 
 @router.post("/documents/{document_id}/jobs")
@@ -102,6 +108,7 @@ def get_job(job_id: int, session: SessionDep, user_id: UserId) -> JobDetailOut:
     return JobDetailOut(
         job=JobOut.model_validate(job),
         filename=job.document.filename,
+        kind=job.document.kind,
         deck_id=job.document.deck_id,
         deck_name=job.document.deck.name,
         drafts=[_draft_out(d, concept) for d, concept in drafts.list_drafts(session, job)],
