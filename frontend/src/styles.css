@@ -1,0 +1,516 @@
+/* A green classroom board, and ruled index cards on it. */
+:root {
+  --board: #1b4a40;
+  --board-deep: #143a32;
+  --chalk: #eef5f0;
+  --chalk-dim: #b4cfc4;
+  --chalk-yellow: #f3cf63;
+  --card: #fcfdfb;
+  --ink: #12211d;
+  --ink-dim: #53655f;
+  --rule-blue: #d3e2ec;
+  --rule-red: #cf4a3c;
+  --mark: #00866a;
+  --ui: "Vazirmatn Variable", system-ui, sans-serif;
+  --hand: "Markazi Text Variable", "Vazirmatn Variable", serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--board);
+  color: var(--chalk);
+  font: 400 1rem/1.8 var(--ui);
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font: 600 1.75rem/1.4 var(--hand);
+}
+
+h2 {
+  font: 600 1.4rem/1.4 var(--hand);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--chalk-yellow);
+  outline-offset: 2px;
+}
+
+.card :focus-visible {
+  outline-color: var(--mark);
+}
+
+main {
+  width: min(44rem, 100% - 2rem);
+  margin: 0 auto;
+  padding-block: 1.5rem 3rem;
+}
+
+/* Navigation */
+
+.tabs {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--board-deep);
+}
+
+.tabs a {
+  padding: 0.7rem 1.1rem;
+  color: var(--chalk-dim);
+  text-decoration: none;
+  border-block-end: 3px solid transparent;
+}
+
+.tabs a:hover {
+  color: var(--chalk);
+}
+
+.tabs a[aria-current] {
+  color: var(--chalk);
+  border-color: var(--chalk-yellow);
+}
+
+/* Cards */
+
+.card {
+  padding: 1.5rem;
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 3px;
+}
+
+.card > * + * {
+  margin-block-start: 0.75rem;
+}
+
+.review .card {
+  --line: 2.5rem;
+  min-height: calc(var(--line) * 8);
+  padding: 0 1.5rem var(--line);
+  background-image:
+    linear-gradient(var(--rule-red), var(--rule-red)),
+    repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--rule-blue) 0 var(--line));
+  background-size:
+    100% 2px,
+    auto;
+  background-position:
+    0 calc(var(--line) - 2px),
+    0 0;
+  background-repeat: no-repeat, repeat;
+}
+
+.review .card > * {
+  margin: 0;
+}
+
+.review .card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  height: var(--line);
+  line-height: var(--line);
+  font-size: 0.875rem;
+  color: var(--ink-dim);
+}
+
+.review .card header span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prompt,
+.answer {
+  font: 500 1.75rem / var(--line) var(--hand);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* Each line picks its own direction: code left, a Persian question right. */
+  unicode-bidi: plaintext;
+}
+
+.review .card .prompt {
+  padding-block-start: var(--line);
+}
+
+.review .card .answer {
+  margin-block-start: var(--line);
+  color: #00644f;
+}
+
+.domain-programming :is(.prompt, .answer) {
+  font: 400 1.0625rem / var(--line) ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+}
+
+.review .empty h1 {
+  padding-block-start: var(--line);
+  line-height: var(--line);
+}
+
+.review .empty p {
+  line-height: var(--line);
+}
+
+.review .empty .primary {
+  display: inline-block;
+  margin-block-start: var(--line);
+}
+
+/* Buttons */
+
+.primary {
+  padding: 0.6rem 1.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--chalk-yellow);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.reveal {
+  display: block;
+  width: 100%;
+  min-height: 3.5rem;
+  margin-block-start: 1rem;
+}
+
+.grades {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
+.grades button {
+  min-height: 3.5rem;
+  padding: 0.25rem;
+  border: 1.5px solid var(--chalk-dim);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.grades button:hover:enabled {
+  background: var(--board-deep);
+  border-color: var(--chalk);
+}
+
+.grades button:disabled {
+  opacity: 0.5;
+}
+
+.grades .good {
+  background: var(--chalk-yellow);
+  border-color: var(--chalk-yellow);
+  color: var(--ink);
+}
+
+.grades .good:hover:enabled {
+  background: #f8dd8b;
+}
+
+kbd {
+  margin-inline-start: 0.5rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  opacity: 0.7;
+}
+
+.remaining {
+  margin-block-start: 0.75rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--chalk-dim);
+}
+
+.error {
+  margin-block-start: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  background: #fbe4e0;
+  color: #7a1f14;
+}
+
+.error button {
+  margin-block-start: 0.5rem;
+  padding: 0.35rem 1rem;
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Memory rail */
+
+.rail {
+  margin-block-start: 2rem;
+  padding-inline: 0.5rem;
+}
+
+.rail p {
+  min-height: 1.8em;
+  text-align: center;
+}
+
+.rail-line {
+  position: relative;
+  height: 3.5rem;
+  margin-block-start: 1.25rem;
+  border-block-start: 2px solid var(--chalk-dim);
+}
+
+.rail-tick {
+  position: absolute;
+  inset-block-start: 0;
+  padding-block-start: 0.75rem;
+  translate: 50%;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--chalk-dim);
+}
+
+.rail-tick::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: calc(50% - 1px);
+  width: 2px;
+  height: 0.5rem;
+  background: var(--chalk-dim);
+}
+
+.rail-card {
+  position: absolute;
+  inset-block-start: -1.25rem;
+  width: 1.5rem;
+  height: 1.05rem;
+  translate: 50%;
+  border-radius: 2px;
+  background: linear-gradient(var(--rule-red), var(--rule-red)) 0 4px / 100% 2px no-repeat var(--card);
+  transition: inset-inline-start 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Library */
+
+.library,
+.progress {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.library h2 {
+  margin-block-end: 0.5rem;
+}
+
+form {
+  display: grid;
+  gap: 1rem;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 500;
+}
+
+input,
+select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.75rem;
+  border: 1.5px solid #93a69f;
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 400;
+}
+
+::file-selector-button {
+  font: inherit;
+}
+
+form .primary {
+  justify-self: start;
+}
+
+.summary {
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid var(--mark);
+  background: #eaf4f0;
+}
+
+.card a:not(.primary) {
+  color: #00644f;
+}
+
+summary {
+  cursor: pointer;
+}
+
+.decks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decks a {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 1rem;
+  padding: 0.75rem 0.5rem;
+  color: var(--chalk-dim);
+  text-decoration: none;
+  border-block-start: 1px solid #3b6a5e;
+}
+
+.decks a:hover {
+  background: var(--board-deep);
+}
+
+.decks strong {
+  color: var(--chalk);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.decks em {
+  grid-column: 2;
+  font-style: normal;
+  color: var(--chalk-yellow);
+}
+
+/* Progress */
+
+.muted {
+  color: var(--ink-dim);
+}
+
+.bars {
+  margin: 0;
+}
+
+.bars-plot {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 8rem;
+  border-block-start: 1px solid #dfe7e3;
+  border-block-end: 1px solid #93a69f;
+}
+
+.bars-max {
+  position: absolute;
+  inset-block-end: 100%;
+  inset-inline-start: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-dim);
+}
+
+.bars-plot {
+  margin-block-start: 2rem;
+}
+
+.bars-day {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.bars-day > span {
+  width: 100%;
+  max-width: 1.25rem;
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: var(--mark);
+}
+
+.bars-day:hover {
+  background: #eaf4f0;
+}
+
+.bars-day:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 1;
+  inset-block-end: calc(100% + 0.25rem);
+  inset-inline-start: 50%;
+  translate: 50%;
+  padding: 0.25rem 0.6rem;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+/* Keep tooltips of the outer days inside the card. */
+.bars-day:nth-child(-n + 6):hover::after {
+  inset-inline-start: 0;
+  translate: none;
+}
+
+.bars-day:nth-last-child(-n + 5):hover::after {
+  inset-inline: auto 0;
+  translate: none;
+}
+
+.bars-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8125rem;
+  color: var(--ink-dim);
+}
+
+@media (max-width: 32rem) {
+  .grades {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .prompt,
+  .answer {
+    font-size: 1.5rem;
+  }
+
+  .rail-tick {
+    font-size: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .bars-day > span,
+  .rail-card {
+    background: CanvasText;
+  }
+}
