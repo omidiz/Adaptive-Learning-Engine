@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+node_modules/
+frontend/dist/
+test-results/
+.env
+# Learning content and datasets are private or licensed: never commit them.
+/data/

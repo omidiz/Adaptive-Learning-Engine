@@ -1,0 +1,150 @@
+"""Database schema.
+
+`review_events` is the source of truth and is never updated (a trigger enforces
+it). `memory_states` is a cache that `services.reviews.rebuild_memory_states` can
+recreate from the events.
+"""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(
+        naming_convention={
+            "ix": "ix_%(column_0_N_label)s",
+            "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
+    type_annotation_map = {  # noqa: RUF012
+        datetime: DateTime(timezone=True),
+        dict[str, Any]: JSONB,
+    }
+
+
+class Domain(StrEnum):
+    LANGUAGE = "language"
+    SCIENCE = "science"
+    PROGRAMMING = "programming"
+    MATH = "math"
+
+
+class QuestionType(StrEnum):
+    RECALL = "recall"
+    CLOZE = "cloze"
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Deck(Base):
+    __tablename__ = "decks"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    domain: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Item(Base):
+    __tablename__ = "items"
+    __table_args__ = (UniqueConstraint("deck_id", "content_hash"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    deck_id: Mapped[int] = mapped_column(ForeignKey("decks.id", ondelete="CASCADE"))
+    question_type: Mapped[str] = mapped_column(String(32))
+    prompt: Mapped[str] = mapped_column(Text)
+    answer: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    deck: Mapped[Deck] = relationship()
+    assignment: Mapped["ExperimentAssignment"] = relationship(cascade="all, delete-orphan")
+
+
+class ExperimentAssignment(Base):
+    """Which scheduler an item uses, and with what probability it was chosen."""
+
+    __tablename__ = "experiment_assignments"
+
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), primary_key=True
+    )
+    scheduler: Mapped[str] = mapped_column(String(32))
+    propensity: Mapped[float]
+    assigned_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class MemoryState(Base):
+    """Derived from `review_events`. An item without a row has never been reviewed."""
+
+    __tablename__ = "memory_states"
+
+    item_id: Mapped[int] = mapped_column(
+        ForeignKey("items.id", ondelete="CASCADE"), primary_key=True
+    )
+    state: Mapped[dict[str, Any]]
+    due_at: Mapped[datetime] = mapped_column(index=True)
+    last_reviewed_at: Mapped[datetime]
+
+
+class ReviewEvent(Base):
+    __tablename__ = "review_events"
+    __table_args__ = (
+        UniqueConstraint("user_id", "client_event_id"),
+        CheckConstraint("grade BETWEEN 1 AND 4", name="grade_range"),
+        CheckConstraint("propensity > 0 AND propensity <= 1", name="propensity_range"),
+        CheckConstraint("predicted_p BETWEEN 0 AND 1", name="predicted_p_range"),
+        Index(None, "user_id", "reviewed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    client_event_id: Mapped[uuid.UUID]
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    item_id: Mapped[int] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), index=True)
+
+    shown_at: Mapped[datetime]
+    reviewed_at: Mapped[datetime]
+    duration_ms: Mapped[int]
+    grade: Mapped[int]
+    is_correct: Mapped[bool]
+    question_type: Mapped[str] = mapped_column(String(32))
+
+    # What the system believed and decided at the time. None of this can be
+    # reconstructed later, so it is stored with every answer.
+    elapsed_days: Mapped[float | None]  # None on the first review
+    predicted_p: Mapped[float | None]  # None when the scheduler gives no probability
+    scheduler: Mapped[str] = mapped_column(String(32))
+    scheduler_version: Mapped[str] = mapped_column(String(64))
+    policy: Mapped[str] = mapped_column(String(64))
+    policy_version: Mapped[str] = mapped_column(String(64))
+    propensity: Mapped[float]
+    next_due_at: Mapped[datetime]
