@@ -83,7 +83,7 @@ export function DocumentPage({ documentId }: { documentId: number }) {
 }
 
 function Limits({ document }: { document: SourceDocument }) {
-  if (document.pages_without_text > 0)
+  if (document.kind === "pdf" && document.pages_without_text > 0)
     return (
       <p className="note">
         {number(document.pages_without_text)} صفحه متن قابل‌انتخاب ندارد و احتمالاً اسکن است. نقل‌قول
