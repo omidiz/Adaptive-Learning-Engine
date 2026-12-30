@@ -45,16 +45,7 @@ def import_items(
     rng: random.Random | None = None,
 ) -> ImportResult:
     """Add items to a deck, creating it if needed. Existing items are left untouched."""
-    session.execute(
-        insert(Deck)
-        .values(user_id=user_id, name=deck_name, domain=domain)
-        .on_conflict_do_nothing(index_elements=["user_id", "name"])
-    )
-    # The lock serialises concurrent imports into one deck, so the duplicate check holds.
-    deck = session.scalars(
-        select(Deck).where(Deck.user_id == user_id, Deck.name == deck_name).with_for_update()
-    ).one()
-
+    deck = lock_deck(session, user_id, deck_name, domain)
     seen = set(session.scalars(select(Item.content_hash).where(Item.deck_id == deck.id)))
     new: list[Item] = []
     for item in parsed:
@@ -83,6 +74,21 @@ def import_items(
     session.add_all(new)
     session.flush()
     return ImportResult(deck=deck, imported=len(new), duplicates=len(parsed) - len(new))
+
+
+def lock_deck(session: Session, user_id: int, name: str, domain: Domain) -> Deck:
+    """The deck with this name, created if needed.
+
+    The lock serialises concurrent imports into one deck, so duplicate checks hold.
+    """
+    session.execute(
+        insert(Deck)
+        .values(user_id=user_id, name=name, domain=domain)
+        .on_conflict_do_nothing(index_elements=["user_id", "name"])
+    )
+    return session.scalars(
+        select(Deck).where(Deck.user_id == user_id, Deck.name == name).with_for_update()
+    ).one()
 
 
 def list_decks(session: Session, user_id: int, now: datetime) -> list[DeckSummary]:

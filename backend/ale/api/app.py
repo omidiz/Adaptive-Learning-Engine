@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import StringConstraints
@@ -9,11 +9,13 @@ from sqlalchemy import select
 from ale.config import get_settings
 from ale.content import importers
 from ale.db.models import Domain
-from ale.services import library, progress, reviews
+from ale.content.documents import UnreadableDocument
+from ale.services import documents, library, progress, reviews
 
 from .deps import Now, SessionDep, SettingsDep, Timezone, UserId
 from .schemas import (
     DeckOut,
+    DocumentOut,
     ImportOut,
     ItemOut,
     ProgressOut,
@@ -23,7 +25,8 @@ from .schemas import (
     SkippedOut,
 )
 
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_IMPORT_BYTES = 10 * 1024 * 1024
+MAX_DOCUMENT_BYTES = 32 * 1024 * 1024  # also the size limit of an API request with a PDF
 
 DeckName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200), Form()
@@ -37,6 +40,7 @@ ERRORS: dict[type[Exception], tuple[int, str]] = {
     reviews.ItemNotFound: (404, "item_not_found"),
     reviews.NotDue: (409, "not_due"),
     reviews.EventConflict: (409, "event_conflict"),
+    documents.DocumentNotFound: (404, "document_not_found"),
 }
 
 
@@ -69,9 +73,7 @@ def import_file(
     deck_name: DeckName,
     domain: Annotated[Domain, Form()],
 ) -> ImportOut:
-    data = file.file.read(MAX_UPLOAD_BYTES + 1)
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, {"code": "file_too_large"})
+    data = _read_upload(file, MAX_IMPORT_BYTES)
     try:
         parsed = importers.parse(data)
         if not parsed.items and not parsed.skipped:
@@ -100,6 +102,55 @@ def import_file(
         duplicates=result.duplicates,
         skipped=[SkippedOut.model_validate(s) for s in parsed.skipped],
     )
+
+
+def _read_upload(file: UploadFile, limit: int) -> bytes:
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise HTTPException(413, {"code": "file_too_large"})
+    return data
+
+
+@app.post("/api/documents")
+def add_document(
+    session: SessionDep,
+    user_id: UserId,
+    file: Annotated[UploadFile, File()],
+    deck_name: DeckName,
+    domain: Annotated[Domain, Form()],
+) -> DocumentOut:
+    data = _read_upload(file, MAX_DOCUMENT_BYTES)
+    try:
+        document = documents.add_document(
+            session, user_id, deck_name, domain, file.filename or "document", data
+        )
+    except UnreadableDocument as error:
+        raise HTTPException(422, {"code": error.code}) from None
+    return DocumentOut.model_validate(document)
+
+
+@app.get("/api/documents")
+def list_documents(session: SessionDep, user_id: UserId) -> list[DocumentOut]:
+    return [DocumentOut.model_validate(d) for d in documents.list_documents(session, user_id)]
+
+
+@app.get("/api/documents/{document_id}")
+def get_document(document_id: int, session: SessionDep, user_id: UserId) -> DocumentOut:
+    return DocumentOut.model_validate(documents.get_summary(session, user_id, document_id))
+
+
+@app.delete("/api/documents/{document_id}", status_code=204)
+def delete_document(document_id: int, session: SessionDep, user_id: UserId) -> None:
+    documents.delete_document(session, user_id, document_id)
+
+
+@app.get("/api/documents/{document_id}/pages/{number}")
+def get_page(document_id: int, number: int, session: SessionDep, user_id: UserId) -> Response:
+    """The page as a person sees it: an image for PDFs, text for everything else."""
+    page = documents.show_page(session, user_id, document_id, number)
+    # The content of a stored document never changes, but it is private.
+    headers = {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"}
+    return Response(page.content, media_type=page.media_type, headers=headers)
 
 
 @app.get("/api/review/next")

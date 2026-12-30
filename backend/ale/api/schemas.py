@@ -33,6 +33,17 @@ class ImportOut(BaseModel):
     skipped: list[SkippedOut]
 
 
+class DocumentOut(Out):
+    id: int
+    deck_id: int
+    deck_name: str
+    domain: str
+    filename: str
+    kind: str
+    pages: int
+    pages_without_text: int
+
+
 class ItemOut(Out):
     id: int
     deck_name: str

@@ -10,9 +10,13 @@ dependencies = [
     # Exact pin: a different FSRS release can change scheduling, and stored
     # memory states must stay reproducible from the review log.
     "fsrs==6.3.5",
+    "pillow>=13.0.0",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.6",
+    "pypdfium2>=5.16.1",
+    "python-docx>=1.2.0",
     "python-multipart>=0.0.18",
+    "python-pptx>=1.0.2",
     "sqlalchemy>=2.0.36",
     "tzdata>=2024.2",
     "uvicorn>=0.32",
