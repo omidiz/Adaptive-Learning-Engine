@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type DayCount, type Progress } from "./api";
-import { LoadError } from "./ReviewPage";
+import { LoadError } from "./LoadError";
 import { day, number, percent } from "./text";
 
 export function ProgressPage() {

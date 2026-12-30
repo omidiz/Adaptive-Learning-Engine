@@ -43,7 +43,8 @@ h2 {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -150,12 +151,67 @@ main {
   padding-block-start: var(--line);
 }
 
-.review .card .answer {
-  margin-block-start: var(--line);
+.answer {
   color: #00644f;
 }
 
-.domain-programming :is(.prompt, .answer) {
+.revealed {
+  margin-block-start: var(--line);
+}
+
+.revealed .label {
+  display: block;
+  height: var(--line);
+  line-height: var(--line);
+  font-size: 0.875rem;
+  color: var(--ink-dim);
+}
+
+.typed {
+  font: 400 1.5rem / var(--line) var(--hand);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: plaintext;
+}
+
+.explanation {
+  margin-block-start: var(--line);
+  line-height: var(--line);
+  white-space: pre-wrap;
+}
+
+.source {
+  line-height: var(--line);
+  color: var(--ink-dim);
+}
+
+.source blockquote {
+  margin: 0;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--chalk-yellow);
+  background: var(--card);
+  color: var(--ink);
+}
+
+.page-image {
+  display: block;
+  width: 100%;
+  border: 1px solid #93a69f;
+}
+
+.page-text {
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: 0.75rem;
+  border: 1px solid #93a69f;
+  background: #fff;
+  color: var(--ink);
+  line-height: 1.8;
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+}
+
+.domain-programming :is(.prompt, .answer, .typed, textarea, input, bdi) {
   font: 400 1.0625rem / var(--line) ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
 }
 
@@ -191,11 +247,49 @@ main {
   cursor: default;
 }
 
-.reveal {
-  display: block;
-  width: 100%;
-  min-height: 3.5rem;
+.answer-form {
+  gap: 0.5rem;
   margin-block-start: 1rem;
+  color: var(--ink);
+}
+
+.answer-form :is(input, textarea) {
+  min-height: 3rem;
+  border-color: transparent;
+}
+
+.answer-form .primary {
+  justify-self: stretch;
+  min-height: 3.5rem;
+}
+
+.choices {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
+.choices button {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  border: 1.5px solid var(--chalk-dim);
+  border-radius: 6px;
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.choices button:hover:enabled {
+  background: var(--board-deep);
+  border-color: var(--chalk);
+}
+
+.choices kbd {
+  margin: 0;
 }
 
 .grades {
@@ -223,13 +317,13 @@ main {
   opacity: 0.5;
 }
 
-.grades .good {
+.grades .suggested {
   background: var(--chalk-yellow);
   border-color: var(--chalk-yellow);
   color: var(--ink);
 }
 
-.grades .good:hover:enabled {
+.grades .suggested:hover:enabled {
   background: #f8dd8b;
 }
 
@@ -338,7 +432,8 @@ label {
 }
 
 input,
-select {
+select,
+textarea {
   width: 100%;
   min-height: 2.75rem;
   padding: 0.4rem 0.75rem;

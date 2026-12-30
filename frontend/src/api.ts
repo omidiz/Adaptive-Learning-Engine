@@ -1,5 +1,6 @@
 export type Domain = "language" | "science" | "programming" | "math";
 export type Grade = 1 | 2 | 3 | 4;
+export type QuestionType = "recall" | "cloze" | "multiple_choice" | "code_output" | "expression";
 
 export interface Deck {
   id: number;
@@ -14,9 +15,14 @@ export interface Item {
   id: number;
   deck_name: string;
   domain: Domain;
-  question_type: "recall" | "cloze";
+  question_type: QuestionType;
   prompt: string;
   answer: string;
+  choices: string[] | null;
+  explanation: string | null;
+  document_id: number | null;
+  source_page: number | null;
+  source_quote: string | null;
 }
 
 export interface Queue {
@@ -32,6 +38,7 @@ export interface Answer {
   client_event_id: string;
   grade: Grade;
   duration_ms: number;
+  typed_answer: string | null;
 }
 
 export interface ReviewResult {
@@ -111,6 +118,11 @@ export const api = {
   progress: () => request<Progress>("/progress"),
   review: (itemId: number, answer: Answer) =>
     request<ReviewResult>(`/review/${itemId}`, json("POST", answer)),
+  checkAnswer: (itemId: number, typed: string) =>
+    request<{ correct: boolean | null }>(
+      `/review/${itemId}/check`,
+      json("POST", { typed_answer: typed }),
+    ),
   answerProbe: (itemId: number, answer: Answer) =>
     request<void>(`/review/${itemId}/probe`, json("POST", answer)),
   importFile: (file: File, deckName: string, domain: Domain) => {

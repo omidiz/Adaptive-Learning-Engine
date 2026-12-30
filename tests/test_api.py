@@ -80,6 +80,11 @@ def test_queue_does_not_reveal_scheduler_or_prediction(client):
         "question_type",
         "prompt",
         "answer",
+        "choices",
+        "explanation",
+        "document_id",
+        "source_page",
+        "source_quote",
     }
 
 
@@ -119,6 +124,23 @@ def test_event_records_what_the_system_believed(client, clock):
     assert not later["fsrs"].is_correct
     assert later["fsrs"].reviewed_at - later["fsrs"].shown_at == timedelta(seconds=4)
     assert later["fsrs"].policy == "due-then-new"
+
+
+def test_typed_answer_is_checked_and_stored_with_the_learners_own_grade(client):
+    rows = "#separator:tab\n#html:false\n{{c1::Sodium}} enters first\t\n"
+    upload(client, rows)
+    item_id = next_item(client)["item"]["id"]
+    url = f"/api/review/{item_id}"
+    assert client.post(f"{url}/check", json={"typed_answer": " sodium "}).json() == {
+        "correct": True
+    }
+    assert client.post(f"{url}/check", json={"typed_answer": "a\x00"}).status_code == 422
+    assert client.post("/api/review/999/check", json={"typed_answer": "a"}).status_code == 404
+    body = {"client_event_id": str(uuid.uuid4()), "grade": 2, "duration_ms": 1}
+    assert client.post(url, json=body | {"typed_answer": "natrium"}).status_code == 200
+    with session_factory()() as session:
+        [event] = session.scalars(select(ReviewEvent)).all()
+    assert (event.typed_answer, event.auto_correct, event.grade) == ("natrium", False, 2)
 
 
 def test_resending_an_answer_counts_once(client):

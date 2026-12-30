@@ -8,12 +8,14 @@ from sqlalchemy import select
 
 from ale.config import get_settings
 from ale.content import importers
-from ale.db.models import Domain
 from ale.content.documents import UnreadableDocument
+from ale.db.models import Domain
 from ale.services import documents, library, progress, reviews
 
 from .deps import Now, SessionDep, SettingsDep, Timezone, UserId
 from .schemas import (
+    CheckIn,
+    CheckOut,
     DeckOut,
     DocumentOut,
     ImportOut,
@@ -180,6 +182,11 @@ def next_item(
             question_type=item.question_type,
             prompt=item.prompt,
             answer=item.answer,
+            choices=item.choices,
+            explanation=item.explanation,
+            document_id=item.document_id,
+            source_page=item.source_page,
+            source_quote=item.source_quote,
         ),
         reason=queue.reason,
         due=queue.due,
@@ -194,9 +201,24 @@ def review_item(
     item_id: int, body: ReviewIn, session: SessionDep, user_id: UserId, now: Now
 ) -> ReviewOut:
     event = reviews.record_review(
-        session, user_id, item_id, body.client_event_id, body.grade, body.duration_ms, now
+        session,
+        user_id,
+        item_id,
+        body.client_event_id,
+        body.grade,
+        body.duration_ms,
+        now,
+        body.typed_answer,
     )
     return ReviewOut.model_validate(event)
+
+
+@app.post("/api/review/{item_id}/check")
+def check_answer(item_id: int, body: CheckIn, session: SessionDep, user_id: UserId) -> CheckOut:
+    """Check a typed answer before it is graded. Nothing is stored."""
+    return CheckOut(
+        correct=reviews.check_typed_answer(session, user_id, item_id, body.typed_answer)
+    )
 
 
 @app.post("/api/review/{item_id}/probe", status_code=204)

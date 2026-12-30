@@ -1,10 +1,13 @@
 import uuid
 from datetime import date, datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ale.engine.memory import Grade
 from ale.services.reviews import Reason
+
+TypedAnswer = Annotated[str, StringConstraints(max_length=5_000, pattern=r"^[^\x00]*$")]
 
 
 class Out(BaseModel):
@@ -51,6 +54,11 @@ class ItemOut(Out):
     question_type: str
     prompt: str
     answer: str
+    choices: list[str] | None
+    explanation: str | None
+    document_id: int | None
+    source_page: int | None
+    source_quote: str | None
 
 
 class QueueOut(BaseModel):
@@ -72,6 +80,15 @@ class ReviewIn(BaseModel):
     client_event_id: uuid.UUID
     grade: Grade
     duration_ms: int = Field(ge=0, le=3_600_000)
+    typed_answer: TypedAnswer | None = None
+
+
+class CheckIn(BaseModel):
+    typed_answer: TypedAnswer
+
+
+class CheckOut(BaseModel):
+    correct: bool | None
 
 
 class ReviewOut(Out):

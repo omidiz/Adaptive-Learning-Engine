@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
-from ale.db.models import QuestionType
+from ale.engine.questions import QuestionType
 
 MAX_ITEMS = 20_000
 MAX_FIELD_CHARS = 5_000

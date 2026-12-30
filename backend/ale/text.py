@@ -21,10 +21,12 @@ def _fold(text: str) -> str:
 def words(text: str) -> str:
     """For comparing answers: words separated by single spaces, without punctuation.
 
-    A zero-width non-joiner counts as nothing, so «می‌شود» equals «میشود».
+    A zero-width non-joiner counts as nothing, so «می‌شود» equals «میشود». Signs and
+    decimal points of numbers count: -70 is not 70.
     """
-    text = _fold(text).replace("\u200c", "")
-    return " ".join(re.findall(r"\w+", text))
+    text = _fold(text).translate({0x200C: None, ord("−"): "-", ord("٫"): "."})
+    text = re.sub(r"(?<=\d)[,٬](?=\d{3})", "", text)
+    return " ".join(re.findall(r"(?<!\w)-?\d+(?:\.\d+)?|\w+", text))
 
 
 def quote_key(text: str) -> str:

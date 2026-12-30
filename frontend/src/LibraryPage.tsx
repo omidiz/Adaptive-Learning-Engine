@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type Deck, type Domain, type ImportResult } from "./api";
-import { LoadError } from "./ReviewPage";
+import { LoadError } from "./LoadError";
 import { DOMAINS, errorText, number, rowReason } from "./text";
 
 const SHOWN_SKIPPED = 20;

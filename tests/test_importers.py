@@ -1,7 +1,7 @@
 import pytest
 
 from ale.content.importers import ImportFailed, ParsedItem, SkippedRow, parse
-from ale.db.models import QuestionType
+from ale.engine.questions import QuestionType
 
 
 def pairs(text: str) -> list[tuple[str, str]]:

@@ -41,6 +41,7 @@ class Base(DeclarativeBase):
     type_annotation_map = {  # noqa: RUF012
         datetime: DateTime(timezone=True),
         dict[str, Any]: JSONB,
+        list[str]: JSONB,
     }
 
 
@@ -49,11 +50,6 @@ class Domain(StrEnum):
     SCIENCE = "science"
     PROGRAMMING = "programming"
     MATH = "math"
-
-
-class QuestionType(StrEnum):
-    RECALL = "recall"
-    CLOZE = "cloze"
 
 
 class User(Base):
@@ -113,6 +109,16 @@ class Item(Base):
     prompt: Mapped[str] = mapped_column(Text)
     answer: Mapped[str] = mapped_column(Text)
     content_hash: Mapped[str] = mapped_column(String(64))
+    # Only for multiple choice; includes the answer.
+    choices: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    # Other answers that are also right, for automatic checking.
+    accepted_answers: Mapped[list[str]] = mapped_column(server_default="[]", default=list)
+    explanation: Mapped[str | None] = mapped_column(Text)
+    document_id: Mapped[int | None] = mapped_column(
+        ForeignKey("documents.id", ondelete="SET NULL"), index=True
+    )
+    source_page: Mapped[int | None]
+    source_quote: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     deck: Mapped[Deck] = relationship()
@@ -189,6 +195,10 @@ class ReviewEvent(Base):
     grade: Mapped[int]
     is_correct: Mapped[bool]
     question_type: Mapped[str] = mapped_column(String(32))
+    typed_answer: Mapped[str | None] = mapped_column(Text)
+    # None when nothing was typed or the answer cannot be checked automatically. The
+    # grade is the learner's own and may disagree.
+    auto_correct: Mapped[bool | None]
 
     # What the system believed and decided at the time. None of this can be
     # reconstructed later, so it is stored with every answer.

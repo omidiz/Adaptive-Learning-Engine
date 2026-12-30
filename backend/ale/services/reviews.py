@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ale.db.models import (
     Deck,
+    Domain,
     ExperimentAssignment,
     Item,
     MemoryState,
@@ -18,6 +19,7 @@ from ale.db.models import (
     ReviewEvent,
 )
 from ale.engine.memory import SCHEDULERS, Grade
+from ale.engine.questions import QuestionType, check_answer
 
 # Oldest due item first, then new items in file order. The rule must not look at
 # which scheduler an item has, or it would favour one arm of the experiment.
@@ -203,6 +205,27 @@ def record_probe(
     session.flush()
 
 
+def check_typed_answer(session: Session, user_id: int, item_id: int, typed: str) -> bool | None:
+    item = session.scalars(
+        select(Item)
+        .join(Deck, Deck.id == Item.deck_id)
+        .where(Item.id == item_id, Deck.user_id == user_id)
+    ).one_or_none()
+    if item is None:
+        raise ItemNotFound
+    return check_item(item, typed)
+
+
+def check_item(item: Item, typed: str) -> bool | None:
+    return check_answer(
+        QuestionType(item.question_type),
+        item.answer,
+        item.accepted_answers,
+        typed,
+        is_code=item.deck.domain == Domain.PROGRAMMING,
+    )
+
+
 def _lock_item(session: Session, user_id: int, item_id: int) -> Item:
     """Concurrent answers to one item are then processed one after the other."""
     item = session.scalars(
@@ -224,6 +247,7 @@ def record_review(
     grade: Grade,
     duration_ms: int,
     now: datetime,
+    typed_answer: str | None = None,
 ) -> ReviewEvent:
     """Store an answer and reschedule the item.
 
@@ -259,6 +283,8 @@ def record_review(
         grade=int(grade),
         is_correct=grade.is_correct,
         question_type=item.question_type,
+        typed_answer=typed_answer,
+        auto_correct=None if typed_answer is None else check_item(item, typed_answer),
         elapsed_days=(now - memory.last_reviewed_at) / timedelta(days=1) if memory else None,
         predicted_p=scheduler.predict_recall(state, now),
         scheduler=scheduler.name,

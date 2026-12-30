@@ -40,7 +40,7 @@ test("import a file, review it, and see it on the progress page", async ({ page 
 
   // By keyboard, with a Persian digit.
   await expect(page.getByText("What does the axon do?")).toBeVisible();
-  await page.keyboard.press("Space");
+  await page.locator("body").press("Space");
   await expect(page.getByText("It carries signals")).toBeVisible();
   await page.evaluate(() => dispatchEvent(new KeyboardEvent("keydown", { key: "۱" })));
   await expect(page.getByText(/کارت قبلی .* دقیقه دیگر برمی‌گردد/)).toBeVisible();
